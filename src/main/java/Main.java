@@ -10,6 +10,7 @@ public class Main {
     public static void main(String[] args) throws Exception {
         // Uncomment the code below to pass the first stage
         Scanner scanner = new Scanner(System.in);
+        String currentDirectory = System.getProperty("user.dir");
         while (true) {
             System.out.print("$ ");
             if (!scanner.hasNextLine()) {
@@ -30,7 +31,7 @@ public class Main {
             } else if (command.equals("type")) {
                 if (parts.length > 1) {
                     String arg = parts[1];
-                    if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd")) {
+                    if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
                         System.out.println(arg + " is a shell builtin");
                     } else {
                         String execPath = getExecutablePath(arg);
@@ -42,7 +43,28 @@ public class Main {
                     }
                 }
             } else if (command.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDirectory);
+            } else if (command.equals("cd")) {
+                String targetDir = parts.length > 1 ? parts[1] : "~";
+                Path path;
+                if (targetDir.startsWith("/")) {
+                    path = Paths.get(targetDir);
+                } else if (targetDir.startsWith("~")) {
+                    String home = System.getenv("HOME");
+                    if (home == null) {
+                        home = System.getProperty("user.home");
+                    }
+                    path = Paths.get(home, targetDir.substring(1));
+                } else {
+                    path = Paths.get(currentDirectory, targetDir);
+                }
+                path = path.normalize();
+                File dir = path.toFile();
+                if (dir.exists() && dir.isDirectory()) {
+                    currentDirectory = path.toAbsolutePath().toString();
+                } else {
+                    System.out.println("cd: " + targetDir + ": No such file or directory");
+                }
             } else {
                 String execPath = getExecutablePath(command);
                 if (execPath == null) {
@@ -60,6 +82,7 @@ public class Main {
                     }
                     try {
                         ProcessBuilder pb = new ProcessBuilder(commandArgs);
+                        pb.directory(new File(currentDirectory));
                         pb.inheritIO();
                         Process process = pb.start();
                         process.waitFor();
