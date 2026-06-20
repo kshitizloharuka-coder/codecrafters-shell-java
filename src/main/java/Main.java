@@ -12,7 +12,6 @@ public class Main {
         // Uncomment the code below to pass the first stage
         Scanner scanner = new Scanner(System.in);
         String currentDirectory = System.getProperty("user.dir");
-        int nextJobId = 1;
         List<Job> jobsList = new ArrayList<>();
         while (true) {
             reapJobs(jobsList);
@@ -249,7 +248,7 @@ public class Main {
                             Process process = pb.start();
                             if (runInBackground) {
                                 long pid = process.pid();
-                                int jobId = nextJobId++;
+                                int jobId = getNextJobId(jobsList);
                                 originalOut.println("[" + jobId + "] " + pid);
                                 jobsList.add(new Job(jobId, pid, input, "Running", process));
                             } else {
@@ -317,6 +316,19 @@ public class Main {
             }
         }
         jobsList.removeAll(finishedJobs);
+    }
+
+    private static int getNextJobId(List<Job> jobsList) {
+        if (jobsList.isEmpty()) {
+            return 1;
+        }
+        int max = 0;
+        for (Job job : jobsList) {
+            if (job.jobId > max) {
+                max = job.jobId;
+            }
+        }
+        return max + 1;
     }
 
     static class Job {
