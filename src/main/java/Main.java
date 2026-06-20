@@ -52,7 +52,7 @@ public class Main {
 
                 if (execPath != null) {
                     List<String> commandArgs = new ArrayList<>();
-                    commandArgs.add(execPath);
+                    commandArgs.add(command);
                     for (int i = 1; i < parts.length; i++) {
                         commandArgs.add(parts[i]);
                     }
