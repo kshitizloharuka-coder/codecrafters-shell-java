@@ -40,6 +40,13 @@ public class Main {
                     continue;
                 }
 
+                boolean runInBackground = false;
+                ParsedCommand lastCommand = commands.get(commands.size() - 1);
+                if (!lastCommand.args.isEmpty() && lastCommand.args.get(lastCommand.args.size() - 1).equals("&")) {
+                    runInBackground = true;
+                    lastCommand.args.remove(lastCommand.args.size() - 1);
+                }
+
                 // Check if there is any builtin in the pipeline
                 boolean hasBuiltin = false;
                 for (ParsedCommand pc : commands) {
@@ -105,8 +112,16 @@ public class Main {
                     if (allFound) {
                         try {
                             List<Process> processes = ProcessBuilder.startPipeline(builders);
-                            for (Process p : processes) {
-                                p.waitFor();
+                            if (runInBackground) {
+                                Process lastProcess = processes.get(processes.size() - 1);
+                                long pid = lastProcess.pid();
+                                int jobId = getNextJobId(jobsList);
+                                System.out.println("[" + jobId + "] " + pid);
+                                jobsList.add(new Job(jobId, pid, input, "Running", lastProcess));
+                            } else {
+                                for (Process p : processes) {
+                                    p.waitFor();
+                                }
                             }
                         } catch (Exception e) {
                             e.printStackTrace();
