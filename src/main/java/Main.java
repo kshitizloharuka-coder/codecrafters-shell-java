@@ -12,6 +12,7 @@ public class Main {
         // Uncomment the code below to pass the first stage
         Scanner scanner = new Scanner(System.in);
         String currentDirectory = System.getProperty("user.dir");
+        int nextJobId = 1;
         while (true) {
             System.out.print("$ ");
             if (!scanner.hasNextLine()) {
@@ -87,6 +88,12 @@ public class Main {
                         i--;
                     }
                 }
+            }
+
+            boolean runInBackground = false;
+            if (argsList.size() > 0 && argsList.get(argsList.size() - 1).equals("&")) {
+                runInBackground = true;
+                argsList.remove(argsList.size() - 1);
             }
 
             if (argsList.isEmpty()) {
@@ -214,7 +221,13 @@ public class Main {
                             pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
 
                             Process process = pb.start();
-                            process.waitFor();
+                            if (runInBackground) {
+                                long pid = process.pid();
+                                int jobId = nextJobId++;
+                                originalOut.println("[" + jobId + "] " + pid);
+                            } else {
+                                process.waitFor();
+                            }
                         } catch (Exception e) {
                             e.printStackTrace();
                         }
