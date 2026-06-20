@@ -13,6 +13,7 @@ public class Main {
         Scanner scanner = new Scanner(System.in);
         String currentDirectory = System.getProperty("user.dir");
         int nextJobId = 1;
+        List<Job> jobsList = new ArrayList<>();
         while (true) {
             System.out.print("$ ");
             if (!scanner.hasNextLine()) {
@@ -178,7 +179,13 @@ public class Main {
                         System.out.println("cd: " + targetDir + ": No such file or directory");
                     }
                 } else if (command.equals("jobs")) {
-                    // Empty implementation for now - returns directly to prompt
+                    for (int i = 0; i < jobsList.size(); i++) {
+                        Job job = jobsList.get(i);
+                        String status = job.process.isAlive() ? "Running" : "Done";
+                        String statusPadded = String.format("%-24s", status);
+                        String marker = (i == jobsList.size() - 1) ? "+" : " ";
+                        System.out.println("[" + job.jobId + "]" + marker + "  " + statusPadded + job.commandString);
+                    }
                 } else {
                     String execPath = getExecutablePath(command);
                     if (execPath == null) {
@@ -225,6 +232,7 @@ public class Main {
                                 long pid = process.pid();
                                 int jobId = nextJobId++;
                                 originalOut.println("[" + jobId + "] " + pid);
+                                jobsList.add(new Job(jobId, pid, input, "Running", process));
                             } else {
                                 process.waitFor();
                             }
@@ -263,5 +271,21 @@ public class Main {
             }
         }
         return null;
+    }
+
+    static class Job {
+        int jobId;
+        long pid;
+        String commandString;
+        String status;
+        Process process;
+
+        Job(int jobId, long pid, String commandString, String status, Process process) {
+            this.jobId = jobId;
+            this.pid = pid;
+            this.commandString = commandString;
+            this.status = status;
+            this.process = process;
+        }
     }
 }
