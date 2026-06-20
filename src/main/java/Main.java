@@ -592,7 +592,11 @@ public class Main {
         List<String> argsList = new ArrayList<>();
         for (String part : parts) {
             if (!part.isEmpty()) {
-                argsList.add(part);
+                String processed = part;
+                if ((processed.startsWith("\"") && processed.endsWith("\"")) || (processed.startsWith("'") && processed.endsWith("'"))) {
+                    processed = processed.substring(1, processed.length() - 1);
+                }
+                argsList.add(processed);
             }
         }
 
