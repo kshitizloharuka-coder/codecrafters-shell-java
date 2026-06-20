@@ -410,6 +410,12 @@ public class Main {
     }
 
     private static void reapJobs(List<Job> jobsList) {
+        if (!jobsList.isEmpty()) {
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+            }
+        }
         List<Job> finishedJobs = new ArrayList<>();
         for (int i = 0; i < jobsList.size(); i++) {
             Job job = jobsList.get(i);
