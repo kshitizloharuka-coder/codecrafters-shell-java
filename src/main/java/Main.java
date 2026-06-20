@@ -1,3 +1,7 @@
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Scanner;
 
 public class Main {
@@ -27,12 +31,32 @@ public class Main {
                     if (arg.equals("exit") || arg.equals("echo") || arg.equals("type")) {
                         System.out.println(arg + " is a shell builtin");
                     } else {
-                        System.out.println(arg + ": not found");
+                        String execPath = getExecutablePath(arg);
+                        if (execPath != null) {
+                            System.out.println(arg + " is " + execPath);
+                        } else {
+                            System.out.println(arg + ": not found");
+                        }
                     }
                 }
             } else {
                 System.out.println(input + ": command not found");
             }
         }
+    }
+
+    private static String getExecutablePath(String command) {
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null) {
+            return null;
+        }
+        String[] dirs = pathEnv.split(File.pathSeparator);
+        for (String dir : dirs) {
+            Path path = Paths.get(dir, command);
+            if (Files.exists(path) && Files.isExecutable(path) && !Files.isDirectory(path)) {
+                return path.toString();
+            }
+        }
+        return null;
     }
 }
