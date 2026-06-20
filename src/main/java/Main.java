@@ -24,12 +24,33 @@ public class Main {
                 continue;
             }
 
-            if (input.contains("|")) {
-                String[] cmdParts = input.split("\\|");
+            List<List<Token>> commandsList = parseCommandLine(input);
+            if (commandsList.isEmpty()) {
+                continue;
+            }
+
+            boolean runInBackground = false;
+            List<Token> lastCmdTokens = commandsList.get(commandsList.size() - 1);
+            if (!lastCmdTokens.isEmpty()) {
+                Token lastToken = lastCmdTokens.get(lastCmdTokens.size() - 1);
+                if (!lastToken.isQuoted && lastToken.text.equals("&")) {
+                    runInBackground = true;
+                    lastCmdTokens.remove(lastCmdTokens.size() - 1);
+                    if (lastCmdTokens.isEmpty()) {
+                        commandsList.remove(commandsList.size() - 1);
+                    }
+                }
+            }
+
+            if (commandsList.isEmpty()) {
+                continue;
+            }
+
+            if (commandsList.size() > 1) {
                 List<ParsedCommand> commands = new ArrayList<>();
                 boolean parseError = false;
-                for (String part : cmdParts) {
-                    ParsedCommand pc = parseCommand(part, currentDirectory);
+                for (List<Token> tokens : commandsList) {
+                    ParsedCommand pc = parseCommand(tokens, currentDirectory);
                     if (pc.args.isEmpty()) {
                         parseError = true;
                         break;
@@ -38,13 +59,6 @@ public class Main {
                 }
                 if (parseError || commands.isEmpty()) {
                     continue;
-                }
-
-                boolean runInBackground = false;
-                ParsedCommand lastCommand = commands.get(commands.size() - 1);
-                if (!lastCommand.args.isEmpty() && lastCommand.args.get(lastCommand.args.size() - 1).equals("&")) {
-                    runInBackground = true;
-                    lastCommand.args.remove(lastCommand.args.size() - 1);
                 }
 
                 // Check if there is any builtin in the pipeline
@@ -247,79 +261,13 @@ public class Main {
                 }
                 continue;
             }
-            String[] parts = input.split("\\s+");
-            List<String> argsList = new ArrayList<>();
-            for (String part : parts) {
-                argsList.add(part);
-            }
 
-            File stdoutFile = null;
-            boolean appendStdout = false;
-            File stderrFile = null;
-            boolean appendStderr = false;
-
-            for (int i = 0; i < argsList.size(); i++) {
-                String arg = argsList.get(i);
-                if (arg.equals(">") || arg.equals("1>")) {
-                    if (i + 1 < argsList.size()) {
-                        String filename = argsList.get(i + 1);
-                        Path p = Paths.get(filename);
-                        if (!p.isAbsolute()) {
-                            p = Paths.get(currentDirectory, filename);
-                        }
-                        stdoutFile = p.toFile();
-                        appendStdout = false;
-                        argsList.remove(i + 1);
-                        argsList.remove(i);
-                        i--;
-                    }
-                } else if (arg.equals(">>") || arg.equals("1>>")) {
-                    if (i + 1 < argsList.size()) {
-                        String filename = argsList.get(i + 1);
-                        Path p = Paths.get(filename);
-                        if (!p.isAbsolute()) {
-                            p = Paths.get(currentDirectory, filename);
-                        }
-                        stdoutFile = p.toFile();
-                        appendStdout = true;
-                        argsList.remove(i + 1);
-                        argsList.remove(i);
-                        i--;
-                    }
-                } else if (arg.equals("2>")) {
-                    if (i + 1 < argsList.size()) {
-                        String filename = argsList.get(i + 1);
-                        Path p = Paths.get(filename);
-                        if (!p.isAbsolute()) {
-                            p = Paths.get(currentDirectory, filename);
-                        }
-                        stderrFile = p.toFile();
-                        appendStderr = false;
-                        argsList.remove(i + 1);
-                        argsList.remove(i);
-                        i--;
-                    }
-                } else if (arg.equals("2>>")) {
-                    if (i + 1 < argsList.size()) {
-                        String filename = argsList.get(i + 1);
-                        Path p = Paths.get(filename);
-                        if (!p.isAbsolute()) {
-                            p = Paths.get(currentDirectory, filename);
-                        }
-                        stderrFile = p.toFile();
-                        appendStderr = true;
-                        argsList.remove(i + 1);
-                        argsList.remove(i);
-                        i--;
-                    }
-                }
-            }
-
-            boolean runInBackground = false;
-            if (argsList.size() > 0 && argsList.get(argsList.size() - 1).equals("&")) {
-                runInBackground = true;
-                argsList.remove(argsList.size() - 1);
-            }
+            ParsedCommand pc = parseCommand(commandsList.get(0), currentDirectory);
+            List<String> argsList = pc.args;
+            File stdoutFile = pc.stdoutFile;
+            boolean appendStdout = pc.appendStdout;
+            File stderrFile = pc.stderrFile;
+            boolean appendStderr = pc.appendStderr;
 
             if (argsList.isEmpty()) {
                 continue;
@@ -587,78 +535,167 @@ public class Main {
         boolean appendStderr;
     }
 
-    private static ParsedCommand parseCommand(String cmdInput, String currentDirectory) {
-        String[] parts = cmdInput.trim().split("\\s+");
-        List<String> argsList = new ArrayList<>();
-        for (String part : parts) {
-            if (!part.isEmpty()) {
-                String processed = part;
-                if ((processed.startsWith("\"") && processed.endsWith("\"")) || (processed.startsWith("'") && processed.endsWith("'"))) {
-                    processed = processed.substring(1, processed.length() - 1);
+    static class Token {
+        String text;
+        boolean isQuoted;
+
+        Token(String text, boolean isQuoted) {
+            this.text = text;
+            this.isQuoted = isQuoted;
+        }
+
+        @Override
+        public String toString() {
+            return text;
+        }
+    }
+
+    private static List<List<Token>> parseCommandLine(String input) {
+        List<List<Token>> commandsList = new ArrayList<>();
+        List<Token> currentCommand = new ArrayList<>();
+        StringBuilder currentTokenText = new StringBuilder();
+        boolean inSingleQuotes = false;
+        boolean inDoubleQuotes = false;
+        boolean argStarted = false;
+        boolean currentTokenQuoted = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (inSingleQuotes) {
+                if (c == '\'') {
+                    inSingleQuotes = false;
+                    argStarted = true;
+                    currentTokenQuoted = true;
+                } else {
+                    currentTokenText.append(c);
+                    argStarted = true;
+                    currentTokenQuoted = true;
                 }
-                argsList.add(processed);
+            } else if (inDoubleQuotes) {
+                if (c == '"') {
+                    inDoubleQuotes = false;
+                    argStarted = true;
+                    currentTokenQuoted = true;
+                } else if (c == '\\' && i + 1 < input.length()) {
+                    char next = input.charAt(i + 1);
+                    if (next == '"' || next == '\\' || next == '$' || next == '\n') {
+                        currentTokenText.append(next);
+                        i++;
+                    } else {
+                        currentTokenText.append(c);
+                    }
+                    argStarted = true;
+                    currentTokenQuoted = true;
+                } else {
+                    currentTokenText.append(c);
+                    argStarted = true;
+                    currentTokenQuoted = true;
+                }
+            } else {
+                if (c == '\'') {
+                    inSingleQuotes = true;
+                    argStarted = true;
+                    currentTokenQuoted = true;
+                } else if (c == '"') {
+                    inDoubleQuotes = true;
+                    argStarted = true;
+                    currentTokenQuoted = true;
+                } else if (c == '\\' && i + 1 < input.length()) {
+                    currentTokenText.append(input.charAt(i + 1));
+                    i++;
+                    argStarted = true;
+                } else if (c == ' ' || c == '\t') {
+                    if (argStarted) {
+                        currentCommand.add(new Token(currentTokenText.toString(), currentTokenQuoted));
+                        currentTokenText.setLength(0);
+                        argStarted = false;
+                        currentTokenQuoted = false;
+                    }
+                } else if (c == '|') {
+                    if (argStarted) {
+                        currentCommand.add(new Token(currentTokenText.toString(), currentTokenQuoted));
+                        currentTokenText.setLength(0);
+                        argStarted = false;
+                        currentTokenQuoted = false;
+                    }
+                    if (!currentCommand.isEmpty()) {
+                        commandsList.add(currentCommand);
+                        currentCommand = new ArrayList<>();
+                    }
+                } else {
+                    currentTokenText.append(c);
+                    argStarted = true;
+                }
             }
         }
 
+        if (argStarted) {
+            currentCommand.add(new Token(currentTokenText.toString(), currentTokenQuoted));
+        }
+        if (!currentCommand.isEmpty()) {
+            commandsList.add(currentCommand);
+        }
+
+        return commandsList;
+    }
+
+    private static ParsedCommand parseCommand(List<Token> tokens, String currentDirectory) {
+        List<String> argsList = new ArrayList<>();
         File stdoutFile = null;
         boolean appendStdout = false;
         File stderrFile = null;
         boolean appendStderr = false;
 
-        for (int i = 0; i < argsList.size(); i++) {
-            String arg = argsList.get(i);
-            if (arg.equals(">") || arg.equals("1>")) {
-                if (i + 1 < argsList.size()) {
-                    String filename = argsList.get(i + 1);
+        for (int i = 0; i < tokens.size(); i++) {
+            Token token = tokens.get(i);
+            String arg = token.text;
+            if (!token.isQuoted && (arg.equals(">") || arg.equals("1>"))) {
+                if (i + 1 < tokens.size()) {
+                    String filename = tokens.get(i + 1).text;
                     Path p = Paths.get(filename);
                     if (!p.isAbsolute()) {
                         p = Paths.get(currentDirectory, filename);
                     }
                     stdoutFile = p.toFile();
                     appendStdout = false;
-                    argsList.remove(i + 1);
-                    argsList.remove(i);
-                    i--;
+                    i++;
                 }
-            } else if (arg.equals(">>") || arg.equals("1>>")) {
-                if (i + 1 < argsList.size()) {
-                    String filename = argsList.get(i + 1);
+            } else if (!token.isQuoted && (arg.equals(">>") || arg.equals("1>>"))) {
+                if (i + 1 < tokens.size()) {
+                    String filename = tokens.get(i + 1).text;
                     Path p = Paths.get(filename);
                     if (!p.isAbsolute()) {
                         p = Paths.get(currentDirectory, filename);
                     }
                     stdoutFile = p.toFile();
                     appendStdout = true;
-                    argsList.remove(i + 1);
-                    argsList.remove(i);
-                    i--;
+                    i++;
                 }
-            } else if (arg.equals("2>")) {
-                if (i + 1 < argsList.size()) {
-                    String filename = argsList.get(i + 1);
+            } else if (!token.isQuoted && arg.equals("2>")) {
+                if (i + 1 < tokens.size()) {
+                    String filename = tokens.get(i + 1).text;
                     Path p = Paths.get(filename);
                     if (!p.isAbsolute()) {
                         p = Paths.get(currentDirectory, filename);
                     }
                     stderrFile = p.toFile();
                     appendStderr = false;
-                    argsList.remove(i + 1);
-                    argsList.remove(i);
-                    i--;
+                    i++;
                 }
-            } else if (arg.equals("2>>")) {
-                if (i + 1 < argsList.size()) {
-                    String filename = argsList.get(i + 1);
+            } else if (!token.isQuoted && arg.equals("2>>")) {
+                if (i + 1 < tokens.size()) {
+                    String filename = tokens.get(i + 1).text;
                     Path p = Paths.get(filename);
                     if (!p.isAbsolute()) {
                         p = Paths.get(currentDirectory, filename);
                     }
                     stderrFile = p.toFile();
                     appendStderr = true;
-                    argsList.remove(i + 1);
-                    argsList.remove(i);
-                    i--;
+                    i++;
                 }
+            } else {
+                argsList.add(arg);
             }
         }
         ParsedCommand pc = new ParsedCommand();
