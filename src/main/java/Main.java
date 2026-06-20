@@ -13,13 +13,23 @@ public class Main {
             if (input.isEmpty()) {
                 continue;
             }
-            String command = input.split("\\s+")[0];
+            String[] parts = input.split("\\s+");
+            String command = parts[0];
             if (command.equals("exit")) {
                 break;
             } else if (input.startsWith("echo ")) {
                 System.out.println(input.substring(5));
             } else if (input.equals("echo")) {
                 System.out.println();
+            } else if (command.equals("type")) {
+                if (parts.length > 1) {
+                    String arg = parts[1];
+                    if (arg.equals("exit") || arg.equals("echo") || arg.equals("type")) {
+                        System.out.println(arg + " is a shell builtin");
+                    } else {
+                        System.out.println(arg + ": not found");
+                    }
+                }
             } else {
                 System.out.println(input + ": command not found");
             }
