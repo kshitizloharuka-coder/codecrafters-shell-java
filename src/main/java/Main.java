@@ -23,6 +23,122 @@ public class Main {
             if (input.isEmpty()) {
                 continue;
             }
+
+            if (input.contains("|")) {
+                String[] cmdParts = input.split("\\|");
+                List<ParsedCommand> commands = new ArrayList<>();
+                boolean parseError = false;
+                for (String part : cmdParts) {
+                    ParsedCommand pc = parseCommand(part, currentDirectory);
+                    if (pc.args.isEmpty()) {
+                        parseError = true;
+                        break;
+                    }
+                    commands.add(pc);
+                }
+                if (parseError || commands.isEmpty()) {
+                    continue;
+                }
+
+                boolean runInBackground = false;
+                ParsedCommand lastCommand = commands.get(commands.size() - 1);
+                if (!lastCommand.args.isEmpty() && lastCommand.args.get(lastCommand.args.size() - 1).equals("&")) {
+                    runInBackground = true;
+                    lastCommand.args.remove(lastCommand.args.size() - 1);
+                }
+
+                List<List<String>> processArgsList = new ArrayList<>();
+                boolean allCommandsFound = true;
+                for (ParsedCommand pc : commands) {
+                    if (pc.args.isEmpty()) {
+                        allCommandsFound = false;
+                        break;
+                    }
+                    String command = pc.args.get(0);
+                    String execPath = getExecutablePath(command);
+                    if (execPath == null) {
+                        Path directPath = Paths.get(command);
+                        if (Files.exists(directPath) && Files.isExecutable(directPath) && !Files.isDirectory(directPath)) {
+                            execPath = command;
+                        }
+                    }
+                    if (execPath == null) {
+                        System.out.println(command + ": command not found");
+                        allCommandsFound = false;
+                        break;
+                    }
+                    List<String> commandArgs = new ArrayList<>();
+                    commandArgs.add(execPath);
+                    for (int j = 1; j < pc.args.size(); j++) {
+                        commandArgs.add(pc.args.get(j));
+                    }
+                    processArgsList.add(commandArgs);
+                }
+                if (!allCommandsFound) {
+                    continue;
+                }
+
+                List<ProcessBuilder> builders = new ArrayList<>();
+                for (int i = 0; i < commands.size(); i++) {
+                    ParsedCommand pc = commands.get(i);
+                    List<String> commandArgs = processArgsList.get(i);
+                    ProcessBuilder pb = new ProcessBuilder(commandArgs);
+                    pb.directory(new File(currentDirectory));
+
+                    // Stdout Redirect
+                    if (i == commands.size() - 1) {
+                        if (pc.stdoutFile != null) {
+                            if (pc.appendStdout) {
+                                pb.redirectOutput(ProcessBuilder.Redirect.appendTo(pc.stdoutFile));
+                            } else {
+                                pb.redirectOutput(ProcessBuilder.Redirect.to(pc.stdoutFile));
+                            }
+                        } else {
+                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        }
+                    } else {
+                        pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                    }
+
+                    // Stdin Redirect
+                    if (i == 0) {
+                        pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                    } else {
+                        pb.redirectInput(ProcessBuilder.Redirect.PIPE);
+                    }
+
+                    // Stderr Redirect
+                    if (pc.stderrFile != null) {
+                        if (pc.appendStderr) {
+                            pb.redirectError(ProcessBuilder.Redirect.appendTo(pc.stderrFile));
+                        } else {
+                            pb.redirectError(ProcessBuilder.Redirect.to(pc.stderrFile));
+                        }
+                    } else {
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                    }
+
+                    builders.add(pb);
+                }
+
+                try {
+                    List<Process> processes = ProcessBuilder.startPipeline(builders);
+                    if (runInBackground) {
+                        Process lastProcess = processes.get(processes.size() - 1);
+                        long pid = lastProcess.pid();
+                        int jobId = getNextJobId(jobsList);
+                        System.out.println("[" + jobId + "] " + pid);
+                        jobsList.add(new Job(jobId, pid, input, "Running", lastProcess));
+                    } else {
+                        for (Process p : processes) {
+                            p.waitFor();
+                        }
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+                continue;
+            }
             String[] parts = input.split("\\s+");
             List<String> argsList = new ArrayList<>();
             for (String part : parts) {
@@ -140,7 +256,8 @@ public class Main {
                 } else if (command.equals("type")) {
                     if (argsList.size() > 1) {
                         String arg = argsList.get(1);
-                        if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd") || arg.equals("jobs")) {
+                        if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd")
+                                || arg.equals("cd") || arg.equals("jobs")) {
                             System.out.println(arg + " is a shell builtin");
                         } else {
                             String execPath = getExecutablePath(arg);
@@ -208,7 +325,8 @@ public class Main {
                     String execPath = getExecutablePath(command);
                     if (execPath == null) {
                         Path directPath = Paths.get(command);
-                        if (Files.exists(directPath) && Files.isExecutable(directPath) && !Files.isDirectory(directPath)) {
+                        if (Files.exists(directPath) && Files.isExecutable(directPath)
+                                && !Files.isDirectory(directPath)) {
                             execPath = command;
                         }
                     }
@@ -345,5 +463,92 @@ public class Main {
             this.status = status;
             this.process = process;
         }
+    }
+
+    static class ParsedCommand {
+        List<String> args;
+        File stdoutFile;
+        boolean appendStdout;
+        File stderrFile;
+        boolean appendStderr;
+    }
+
+    private static ParsedCommand parseCommand(String cmdInput, String currentDirectory) {
+        String[] parts = cmdInput.trim().split("\\s+");
+        List<String> argsList = new ArrayList<>();
+        for (String part : parts) {
+            if (!part.isEmpty()) {
+                argsList.add(part);
+            }
+        }
+
+        File stdoutFile = null;
+        boolean appendStdout = false;
+        File stderrFile = null;
+        boolean appendStderr = false;
+
+        for (int i = 0; i < argsList.size(); i++) {
+            String arg = argsList.get(i);
+            if (arg.equals(">") || arg.equals("1>")) {
+                if (i + 1 < argsList.size()) {
+                    String filename = argsList.get(i + 1);
+                    Path p = Paths.get(filename);
+                    if (!p.isAbsolute()) {
+                        p = Paths.get(currentDirectory, filename);
+                    }
+                    stdoutFile = p.toFile();
+                    appendStdout = false;
+                    argsList.remove(i + 1);
+                    argsList.remove(i);
+                    i--;
+                }
+            } else if (arg.equals(">>") || arg.equals("1>>")) {
+                if (i + 1 < argsList.size()) {
+                    String filename = argsList.get(i + 1);
+                    Path p = Paths.get(filename);
+                    if (!p.isAbsolute()) {
+                        p = Paths.get(currentDirectory, filename);
+                    }
+                    stdoutFile = p.toFile();
+                    appendStdout = true;
+                    argsList.remove(i + 1);
+                    argsList.remove(i);
+                    i--;
+                }
+            } else if (arg.equals("2>")) {
+                if (i + 1 < argsList.size()) {
+                    String filename = argsList.get(i + 1);
+                    Path p = Paths.get(filename);
+                    if (!p.isAbsolute()) {
+                        p = Paths.get(currentDirectory, filename);
+                    }
+                    stderrFile = p.toFile();
+                    appendStderr = false;
+                    argsList.remove(i + 1);
+                    argsList.remove(i);
+                    i--;
+                }
+            } else if (arg.equals("2>>")) {
+                if (i + 1 < argsList.size()) {
+                    String filename = argsList.get(i + 1);
+                    Path p = Paths.get(filename);
+                    if (!p.isAbsolute()) {
+                        p = Paths.get(currentDirectory, filename);
+                    }
+                    stderrFile = p.toFile();
+                    appendStderr = true;
+                    argsList.remove(i + 1);
+                    argsList.remove(i);
+                    i--;
+                }
+            }
+        }
+        ParsedCommand pc = new ParsedCommand();
+        pc.args = argsList;
+        pc.stdoutFile = stdoutFile;
+        pc.appendStdout = appendStdout;
+        pc.stderrFile = stderrFile;
+        pc.appendStderr = appendStderr;
+        return pc;
     }
 }
