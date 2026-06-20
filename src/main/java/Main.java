@@ -15,6 +15,7 @@ public class Main {
         int nextJobId = 1;
         List<Job> jobsList = new ArrayList<>();
         while (true) {
+            reapJobs(jobsList);
             System.out.print("$ ");
             if (!scanner.hasNextLine()) {
                 break;
@@ -289,6 +290,33 @@ public class Main {
             }
         }
         return null;
+    }
+
+    private static void reapJobs(List<Job> jobsList) {
+        List<Job> finishedJobs = new ArrayList<>();
+        for (int i = 0; i < jobsList.size(); i++) {
+            Job job = jobsList.get(i);
+            boolean isAlive = job.process.isAlive();
+            if (!isAlive) {
+                String status = "Done";
+                String statusPadded = String.format("%-24s", status);
+                String marker = " ";
+                if (i == jobsList.size() - 1) {
+                    marker = "+";
+                } else if (i == jobsList.size() - 2) {
+                    marker = "-";
+                }
+
+                String cmdStr = job.commandString;
+                if (cmdStr.endsWith("&")) {
+                    cmdStr = cmdStr.substring(0, cmdStr.length() - 1).trim();
+                }
+
+                System.out.println("[" + job.jobId + "]" + marker + "  " + statusPadded + cmdStr);
+                finishedJobs.add(job);
+            }
+        }
+        jobsList.removeAll(finishedJobs);
     }
 
     static class Job {
