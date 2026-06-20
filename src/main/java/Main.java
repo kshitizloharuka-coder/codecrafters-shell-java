@@ -183,7 +183,12 @@ public class Main {
                         Job job = jobsList.get(i);
                         String status = job.process.isAlive() ? "Running" : "Done";
                         String statusPadded = String.format("%-24s", status);
-                        String marker = (i == jobsList.size() - 1) ? "+" : " ";
+                        String marker = " ";
+                        if (i == jobsList.size() - 1) {
+                            marker = "+";
+                        } else if (i == jobsList.size() - 2) {
+                            marker = "-";
+                        }
                         System.out.println("[" + job.jobId + "]" + marker + "  " + statusPadded + job.commandString);
                     }
                 } else {
