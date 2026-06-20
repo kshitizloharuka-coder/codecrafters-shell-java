@@ -30,7 +30,7 @@ public class Main {
             } else if (command.equals("type")) {
                 if (parts.length > 1) {
                     String arg = parts[1];
-                    if (arg.equals("exit") || arg.equals("echo") || arg.equals("type")) {
+                    if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd")) {
                         System.out.println(arg + " is a shell builtin");
                     } else {
                         String execPath = getExecutablePath(arg);
@@ -41,6 +41,8 @@ public class Main {
                         }
                     }
                 }
+            } else if (command.equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
             } else {
                 String execPath = getExecutablePath(command);
                 if (execPath == null) {
