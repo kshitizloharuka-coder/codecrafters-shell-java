@@ -179,9 +179,11 @@ public class Main {
                         System.out.println("cd: " + targetDir + ": No such file or directory");
                     }
                 } else if (command.equals("jobs")) {
+                    List<Job> finishedJobs = new ArrayList<>();
                     for (int i = 0; i < jobsList.size(); i++) {
                         Job job = jobsList.get(i);
-                        String status = job.process.isAlive() ? "Running" : "Done";
+                        boolean isAlive = job.process.isAlive();
+                        String status = isAlive ? "Running" : "Done";
                         String statusPadded = String.format("%-24s", status);
                         String marker = " ";
                         if (i == jobsList.size() - 1) {
@@ -189,8 +191,19 @@ public class Main {
                         } else if (i == jobsList.size() - 2) {
                             marker = "-";
                         }
-                        System.out.println("[" + job.jobId + "]" + marker + "  " + statusPadded + job.commandString);
+
+                        String cmdStr = job.commandString;
+                        if (!isAlive && cmdStr.endsWith("&")) {
+                            cmdStr = cmdStr.substring(0, cmdStr.length() - 1).trim();
+                        }
+
+                        System.out.println("[" + job.jobId + "]" + marker + "  " + statusPadded + cmdStr);
+
+                        if (!isAlive) {
+                            finishedJobs.add(job);
+                        }
                     }
+                    jobsList.removeAll(finishedJobs);
                 } else {
                     String execPath = getExecutablePath(command);
                     if (execPath == null) {
