@@ -20,11 +20,23 @@ public class Main {
                 break;
             }
             String input = scanner.nextLine().trim();
+            System.err.println("DEBUG INPUT: " + input);
+            for (int k = 0; k < input.length(); k++) {
+                System.err.println("  DEBUG CHAR " + k + ": " + (int)input.charAt(k) + " (" + input.charAt(k) + ")");
+            }
             if (input.isEmpty()) {
                 continue;
             }
 
             List<List<Token>> commandsList = parseCommandLine(input);
+            for (List<Token> cmd : commandsList) {
+                for (Token t : cmd) {
+                    System.err.println("DEBUG TOKEN: [" + t.text + "]");
+                    for (int j = 0; j < t.text.length(); j++) {
+                        System.err.println("  DEBUG TOKEN CHAR " + j + ": " + (int)t.text.charAt(j) + " (" + t.text.charAt(j) + ")");
+                    }
+                }
+            }
             if (commandsList.isEmpty()) {
                 continue;
             }
