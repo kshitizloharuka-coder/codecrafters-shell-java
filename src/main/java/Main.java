@@ -16,8 +16,13 @@ public class Main {
             String command = input.split("\\s+")[0];
             if (command.equals("exit")) {
                 break;
+            } else if (input.startsWith("echo ")) {
+                System.out.println(input.substring(5));
+            } else if (input.equals("echo")) {
+                System.out.println();
+            } else {
+                System.out.println(input + ": command not found");
             }
-            System.out.println(input + ": command not found");
         }
     }
 }
